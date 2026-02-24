@@ -21,7 +21,7 @@ export const ThemeProvider = ({ children }) => {
     const newTheme = theme === 'dark' ? 'light' : 'dark';
     setTheme(newTheme);
     document.documentElement.classList.toggle('dark', newTheme === 'dark');
-    localStorage.setItem('theme', newTheme);
+    localStorage.setItem('theme', newTheme);                    
   };
 
   return (

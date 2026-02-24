@@ -1,9 +1,6 @@
 import { useEffect, useState } from 'react';
 
-/**
- * Hook to detect system theme preference and listen for changes
- * Returns { isDarkMode: boolean }
- */
+
 export default function useDarkMode() {
   const getPref = () =>
     window.matchMedia &&

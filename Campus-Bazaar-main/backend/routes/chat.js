@@ -1,13 +1,11 @@
 // backend/routes/chat.js
 const express = require('express');
 const { authMiddleware } = require('../middleware/auth');
-const ChatMessage = require('../models/ChatMessage'); // we'll make this simple model below
+const ChatMessage = require('../models/ChatMessage'); 
 
 const router = express.Router();
 
-/**
- * Save a new message
- */
+
 router.post('/', authMiddleware, async (req, res) => {
   try {
     const { text } = req.body;
@@ -21,7 +19,6 @@ router.post('/', authMiddleware, async (req, res) => {
     });
 
     await message.save();
-    // Populate sender info before returning
     const populatedMsg = await ChatMessage.findById(message._id).populate('sender', 'name university');
     return res.status(201).json({ message: 'Message saved', data: populatedMsg });
   } catch (err) {
@@ -30,9 +27,7 @@ router.post('/', authMiddleware, async (req, res) => {
   }
 });
 
-/**
- * Get last 50 messages
- */
+
 router.get('/', authMiddleware, async (req, res) => {
   try {
     const messages = await ChatMessage.find()

@@ -10,7 +10,6 @@ const { validateNoteUpload } = require('../middleware/validation');
 const { getNotes } = require('../controllers/noteController');
 const router = express.Router();
 
-// Configure multer for file uploads
 const storage = multer.diskStorage({
   destination: async (req, file, cb) => {
     const uploadDir = path.join(__dirname, '..', 'uploads', 'notes');
@@ -51,30 +50,26 @@ const upload = multer({
   storage,
   fileFilter,
   limits: {
-    fileSize: 50 * 1024 * 1024 // 50MB limit
+    fileSize: 50 * 1024 * 1024 
   }
 });
 
 router.get('/', getNotes);
 
-// Get all sharing notes (free)
 router.get('/sharing', authMiddleware, async (req, res) => {
   try {
     const { page = 1, limit = 20, search, category, university } = req.query;
     
     let query = { isForSale: false, isApproved: true };
     
-    // Add search functionality
     if (search) {
       query.$text = { $search: search };
     }
     
-    // Add category filter
     if (category && category !== 'All') {
       query.category = category;
     }
     
-    // Add university filter
     if (university && university !== 'All') {
       query.university = university;
     }
@@ -103,30 +98,25 @@ router.get('/sharing', authMiddleware, async (req, res) => {
   }
 });
 
-// Get all selling notes (paid)
 router.get('/selling', authMiddleware, async (req, res) => {
   try {
     const { page = 1, limit = 20, search, category, priceRange, university } = req.query;
     
     let query = { isForSale: true, isApproved: true };
     
-    // Add search functionality
     if (search) {
       query.$text = { $search: search };
     }
     
-    // Add category filter
     if (category && category !== 'All') {
       query.category = category;
     }
     
-    // Add price range filter
     if (priceRange) {
       const [min, max] = priceRange.split('-').map(Number);
       query.price = { $gte: min, $lte: max };
     }
     
-    // Add university filter
     if (university && university !== 'All') {
       query.university = university;
     }
@@ -155,7 +145,6 @@ router.get('/selling', authMiddleware, async (req, res) => {
   }
 });
 
-// Upload note for sharing (free)
 router.post('/upload-sharing', authMiddleware, upload.single('file'), validateNoteUpload, async (req, res) => {
   try {
     if (!req.file) {
@@ -183,7 +172,6 @@ router.post('/upload-sharing', authMiddleware, upload.single('file'), validateNo
 
     await note.save();
 
-    // Add note to user's uploaded notes
     user.notesUploaded.push(note._id);
     await user.save();
 
@@ -199,7 +187,6 @@ router.post('/upload-sharing', authMiddleware, upload.single('file'), validateNo
   } catch (error) {
     console.error('Error uploading sharing note:', error);
     
-    // Clean up uploaded file if database save failed
     if (req.file) {
       try {
         await fs.unlink(req.file.path);
@@ -212,7 +199,6 @@ router.post('/upload-sharing', authMiddleware, upload.single('file'), validateNo
   }
 });
 
-// Upload note for selling (paid)
 router.post('/upload-selling', authMiddleware, upload.single('file'), validateNoteUpload, async (req, res) => {
   try {
     if (!req.file) {
@@ -246,13 +232,11 @@ router.post('/upload-selling', authMiddleware, upload.single('file'), validateNo
 
     await note.save();
 
-    // Add note to user's uploaded notes
     user.notesUploaded.push(note._id);
     await user.save();
 
     await note.populate('uploader', 'name university');
 
-    // Add isSelling: true for frontend compatibility
     const noteObj = note.toObject();
     noteObj.isSelling = true;
     res.status(201).json({
@@ -263,7 +247,6 @@ router.post('/upload-selling', authMiddleware, upload.single('file'), validateNo
   } catch (error) {
     console.error('Error uploading selling note:', error);
     
-    // Clean up uploaded file if database save failed
     if (req.file) {
       try {
         await fs.unlink(req.file.path);
@@ -276,7 +259,6 @@ router.post('/upload-selling', authMiddleware, upload.single('file'), validateNo
   }
 });
 
-// Get single note details
 router.get('/:id', authMiddleware, async (req, res) => {
   try {
     const note = await Note.findById(req.params.id)
@@ -295,7 +277,6 @@ router.get('/:id', authMiddleware, async (req, res) => {
   }
 });
 
-// Download note
 router.post('/download/:id', authMiddleware, async (req, res) => {
   try {
     const note = await Note.findById(req.params.id);
@@ -305,7 +286,6 @@ router.post('/download/:id', authMiddleware, async (req, res) => {
 
     const user = await User.findById(req.user.userId);
 
-    // Check if it's a selling note and user hasn't purchased it
     if (note.isForSale && note.uploader.toString() !== req.user.userId) {
       const hasPurchased = note.purchasedBy.some(
         purchase => purchase.user.toString() === req.user.userId
@@ -316,17 +296,14 @@ router.post('/download/:id', authMiddleware, async (req, res) => {
       }
     }
 
-    // Increment download count
     note.downloads += 1;
     await note.save();
 
-    // Add to user's downloaded notes if not already present
     if (!user.notesDownloaded.includes(note._id)) {
       user.notesDownloaded.push(note._id);
       await user.save();
     }
 
-    // Return file path for frontend to handle download
     res.json({
       message: 'Download authorized',
       fileUrl: note.fileUrl,
@@ -339,7 +316,6 @@ router.post('/download/:id', authMiddleware, async (req, res) => {
   }
 });
 
-// Purchase note
 router.post('/purchase/:id', authMiddleware, async (req, res) => {
   try {
     const note = await Note.findById(req.params.id);
@@ -368,10 +344,13 @@ router.post('/purchase/:id', authMiddleware, async (req, res) => {
       console.error('Purchase error: Buyer not found', req.user.userId);
       return res.status(400).json({ message: 'Buyer not found' });
     }
-    const seller = await User.findById(note.uploader);
+    const DEFAULT_SELLER_ID = "68a2b64d6cfc549914dca051"; // <-- Replace with a real user _id
+    let seller = await User.findById(note.uploader);
     if (!seller) {
-      console.error('Purchase error: Seller not found', note.uploader);
-      return res.status(400).json({ message: 'Seller not found' });
+      console.warn('Seller not found, assigning default seller:', DEFAULT_SELLER_ID);
+      note.uploader = DEFAULT_SELLER_ID;
+      await note.save();
+      seller = await User.findById(DEFAULT_SELLER_ID);
     }
 
     if (typeof note.price !== 'number' || isNaN(note.price)) {
@@ -379,7 +358,6 @@ router.post('/purchase/:id', authMiddleware, async (req, res) => {
       return res.status(400).json({ message: 'Note price invalid' });
     }
 
-    // Check if already purchased
     const alreadyPurchased = Array.isArray(note.purchasedBy) && note.purchasedBy.some(
       purchase => purchase.user && purchase.user.toString() === req.user.userId
     );
@@ -388,21 +366,18 @@ router.post('/purchase/:id', authMiddleware, async (req, res) => {
       return res.status(400).json({ message: 'You have already purchased this note' });
     }
 
-    // Add purchase record to note
     note.purchasedBy.push({
       user: req.user.userId,
       price: note.price
     });
     await note.save();
 
-    // Add to buyer's purchase history
     buyer.notesPurchased.push({
       note: note._id,
       price: note.price
     });
     await buyer.save();
 
-    // Add earnings to seller
     seller.totalEarnings += note.price;
     await seller.save();
 
@@ -421,7 +396,6 @@ router.post('/purchase/:id', authMiddleware, async (req, res) => {
   }
 });
 
-// Update note (only by owner)
 router.put('/:id', authMiddleware, async (req, res) => {
   try {
     const note = await Note.findById(req.params.id);
@@ -435,7 +409,6 @@ router.put('/:id', authMiddleware, async (req, res) => {
 
     const { title, description, price, category, subject, semester, tags } = req.body;
 
-    // Update allowed fields
     if (title) note.title = title;
     if (description) note.description = description;
     if (category) note.category = category;
@@ -443,7 +416,6 @@ router.put('/:id', authMiddleware, async (req, res) => {
     if (semester) note.semester = semester;
     if (tags) note.tags = tags.split(',').map(tag => tag.trim());
     
-    // Only allow price update for selling notes
     if (note.isForSale && price && !isNaN(price) && parseFloat(price) > 0) {
       note.price = parseFloat(price);
     }
@@ -462,7 +434,6 @@ router.put('/:id', authMiddleware, async (req, res) => {
   }
 });
 
-// Delete note (only by owner)
 router.delete('/:id', authMiddleware, async (req, res) => {
   try {
     const note = await Note.findById(req.params.id);
@@ -470,25 +441,20 @@ router.delete('/:id', authMiddleware, async (req, res) => {
       return res.status(404).json({ message: 'Note not found' });
     }
 
-    // Debug log for ownership check
     console.log('Note uploader:', note.uploader.toString(), 'Requesting user:', req.user.userId);
     if (note.uploader.toString() !== req.user.userId) {
       return res.status(403).json({ message: 'You can only delete your own notes' });
     }
 
-    // Delete file from filesystem
     const filePath = path.join(__dirname, '..', note.fileUrl);
     try {
       await fs.unlink(filePath);
     } catch (fileError) {
       console.error('Error deleting file:', fileError);
-      // Continue with database deletion even if file deletion fails
     }
 
-    // Remove note from database
     await Note.findByIdAndDelete(req.params.id);
 
-    // Remove from user's uploaded notes
     await User.findByIdAndUpdate(req.user.userId, {
       $pull: { notesUploaded: req.params.id }
     });
@@ -501,7 +467,6 @@ router.delete('/:id', authMiddleware, async (req, res) => {
   }
 });
 
-// Add review to note
 router.post('/:id/review', authMiddleware, async (req, res) => {
   try {
     const { rating, comment } = req.body;
@@ -515,7 +480,6 @@ router.post('/:id/review', authMiddleware, async (req, res) => {
       return res.status(404).json({ message: 'Note not found' });
     }
 
-    // Check if user has purchased the note (for selling notes)
     if (note.isForSale && note.uploader.toString() !== req.user.userId) {
       const hasPurchased = note.purchasedBy.some(
         purchase => purchase.user.toString() === req.user.userId
@@ -526,17 +490,14 @@ router.post('/:id/review', authMiddleware, async (req, res) => {
       }
     }
 
-    // Check if user has already reviewed
     const existingReview = note.reviews.find(
       review => review.user.toString() === req.user.userId
     );
     
     if (existingReview) {
-      // Update existing review
       existingReview.rating = rating;
       existingReview.comment = comment;
     } else {
-      // Add new review
       note.reviews.push({
         user: req.user.userId,
         rating,
@@ -544,7 +505,6 @@ router.post('/:id/review', authMiddleware, async (req, res) => {
       });
     }
 
-    // Update rating
     note.updateRating();
     await note.save();
 
@@ -561,7 +521,6 @@ router.post('/:id/review', authMiddleware, async (req, res) => {
   }
 });
 
-// Get user's uploaded notes
 router.get('/user/uploaded', authMiddleware, async (req, res) => {
   try {
     const notes = await Note.find({ uploader: req.user.userId })
@@ -576,7 +535,6 @@ router.get('/user/uploaded', authMiddleware, async (req, res) => {
   }
 });
 
-// Get user's purchase history
 router.get('/user/purchases', authMiddleware, async (req, res) => {
   try {
     const user = await User.findById(req.user.userId)
